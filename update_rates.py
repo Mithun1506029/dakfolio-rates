@@ -155,7 +155,17 @@ def parse_page(raw):
     return found, months, start, end
 
 
-def fetch(url):
+def _context(cafile):
+    """Normal certificate checking. [cafile] only ADDS a certificate file
+    (the site's missing intermediate certificate); checking stays on."""
+    import ssl
+    ctx = ssl.create_default_context()
+    if cafile:
+        ctx.load_verify_locations(cafile=cafile)
+    return ctx
+
+
+def fetch(url, cafile=None):
     req = urllib.request.Request(
         url,
         headers={
@@ -165,7 +175,7 @@ def fetch(url):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=40) as r:
+        with urllib.request.urlopen(req, timeout=40, context=_context(cafile)) as r:
             data = r.read(5_000_000)
     except Exception as e:  # network problem
         raise Fail("Download failed: %s" % e, 4)
@@ -177,6 +187,7 @@ def main():
     ap.add_argument("--html", help="a saved copy of the page instead of downloading")
     ap.add_argument("--url", default=PAGE_URL)
     ap.add_argument("--out", default="rates.json")
+    ap.add_argument("--cafile", help="extra CA certificates (PEM)")
     ap.add_argument("--today", help="YYYY-MM-DD (for tests)")
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
@@ -185,7 +196,7 @@ def main():
             with open(a.html, encoding="utf-8", errors="replace") as f:
                 raw = f.read()
         else:
-            raw = fetch(a.url)
+            raw = fetch(a.url, a.cafile)
         rates, months, start, end = parse_page(raw)
 
         prev = None
