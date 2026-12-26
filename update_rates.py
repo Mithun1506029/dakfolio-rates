@@ -160,6 +160,10 @@ def _context(cafile):
     (the site's missing intermediate certificate); checking stays on."""
     import ssl
     ctx = ssl.create_default_context()
+    # Newer Python versions also demand strict X.509 extras that some
+    # government certificates lack. The chain and the host name are still
+    # fully checked.
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
     if cafile:
         ctx.load_verify_locations(cafile=cafile)
     return ctx
