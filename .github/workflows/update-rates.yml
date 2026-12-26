@@ -18,8 +18,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Get the site's missing intermediate certificate
+        # The official site does not send its intermediate certificate, so
+        # Python cannot build the chain. We fetch it from the address written
+        # inside the site's own certificate (AIA) and ADD it to the normal
+        # trusted list. Certificate checking stays fully on.
+        run: |
+          set -e
+          openssl s_client -connect nsiindia.gov.in:443 -servername nsiindia.gov.in </dev/null 2>/dev/null | openssl x509 -outform PEM > leaf.pem
+          AIA=$(openssl x509 -in leaf.pem -noout -text | grep -o 'CA Issuers - URI:[^ ]*' | head -1 | sed 's/CA Issuers - URI://')
+          echo "Intermediate certificate address: $AIA"
+          curl -fsSL "$AIA" -o inter.crt
+          (openssl x509 -inform DER -in inter.crt -outform PEM 2>/dev/null || cat inter.crt) > inter.pem
+          cat /etc/ssl/certs/ca-certificates.crt inter.pem > ca_bundle.pem
       - name: Read the official page
-        run: python update_rates.py --out rates.json
+        run: python update_rates.py --out rates.json --cafile ca_bundle.pem
       - name: Save (only if something changed)
         run: |
           date -u +"%Y-%m-%d" > last_checked.txt
